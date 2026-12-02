@@ -9,7 +9,11 @@ if (!file) {
   console.error('usage: node fold-session.mjs <session.v4.jsonl.zstd> [dsh-install-dir]')
   process.exit(1)
 }
-const installDir = process.argv[3] || 'C:\\Users\\BYS\\AppData\\nvm\\v24.22.1\\node_modules\\@deepseek-ai\\dsh'
+const installDir = process.argv[3] || process.env.DSH_INSTALL
+if (!installDir) {
+  console.error('usage: set DSH_INSTALL=<DSH 安装目录> or pass it as the 3rd argument')
+  process.exit(1)
+}
 import { pathToFileURL } from 'node:url'
 const require = createRequire(`${installDir}\\lib\\bin.js`)
 const mod = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')).href)

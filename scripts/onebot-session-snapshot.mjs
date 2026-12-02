@@ -8,7 +8,7 @@ if (!out) {
   console.error('need output path')
   process.exit(2)
 }
-const HOME = process.env.DSH_HOME ?? path.join(process.env.USERPROFILE ?? 'C:/Users/BYS', '.dsh')
+const HOME = process.env.DSH_HOME ?? path.join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.dsh')
 const MEDIA = path.join(HOME, 'media', 'onebot')
 const SESSIONS = path.join(HOME, 'sessions', '--E-ds_harness_zone--')
 

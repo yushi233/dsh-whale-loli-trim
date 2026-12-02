@@ -4,7 +4,7 @@ import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const mod = await import('file:///C:/Users/BYS/.dsh/profiles/web/node_modules/dsh-whale-loli/src/memory.js')
+const mod = await import('dsh-whale-loli/memory')
 
 const T0 = Date.parse('2026-11-23T10:00:00+08:00')
 const events = [

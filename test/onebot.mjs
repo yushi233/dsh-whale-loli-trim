@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import zlib from 'node:zlib'
 
-const memory = await import('file:///C:/Users/BYS/.dsh/profiles/web/node_modules/dsh-whale-loli/src/memory.js')
+const memory = await import('dsh-whale-loli/memory')
 const { extractCurrentTurn } = await import('../src/autonote.js')
 
 function assert(cond, message) {
@@ -91,7 +91,7 @@ assert(webTurn.userLabel === '主人', 'Web 消息说话人回落到「主人」
 // ---------------------------------------------------------------------------
 // 3. 真实会话回放：拿线上那份 onebot 会话，确认能取出人话
 // ---------------------------------------------------------------------------
-const root = 'C:\\Users\\BYS\\.dsh\\sessions\\--E-ds_harness_zone--'
+const root = join(process.env.DSH_HOME ?? join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.dsh'), 'sessions', '--E-ds_harness_zone--')
 const candidates = existsSync(root)
   ? readdirSync(root)
       .filter((d) => d.startsWith('onebot-'))

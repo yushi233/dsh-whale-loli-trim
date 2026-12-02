@@ -82,7 +82,7 @@ compaction/end      事务结束
 前置：
 
 - Node.js ≥ 20，一个可用的 DSH 安装；
-- `dsh-whale-loli`（提供人设、记忆文件与 `memory` 模块；本插件只依赖它，不依赖其他宿主包）。
+- `dsh-whale-loli`（提供人设、记忆文件与 `memory` 模块；本插件只依赖它，不依赖其他宿主包）。注意要用**带本地补丁的版本**：`whale-autonote` / `whale-review` 需要 `memory` 模块导出 `detectChatTag`、`recentTurnLines`、`localLogStamp` 等，npm 上的 0.9.18 没有这些导出，直接装 npm 版会在启动时报 `does not provide an export named 'detectChatTag'`。
 
 关于记忆文件，别被名字绕住：
 
@@ -241,7 +241,7 @@ node test/review.mjs          # 冷场回顾
 
 `smoke.mjs` 用一个假 Session 驱动真插件：验证中间轮数攒够 `trimBatch` 才裁、保留 head+tail、checkpoint 落在原位置、第二次调用是 no-op、replace 引用了全部被遮蔽节点。它会把 `DSH_HOME` 指到临时目录，避免读到本机策略文件覆盖命令行参数。
 
-测试需要 `node_modules/dsh-whale-loli` 提供记忆模块的桩（`npm install dsh-whale-loli` 即可）；`test/` 下少数诊断脚本写死了本机绝对路径（如会话目录、DSH 安装目录），按需修改后使用。
+测试需要 `node_modules/dsh-whale-loli` 提供记忆模块（同样必须是带补丁、导出 `detectChatTag` / `recentTurnLines` 的版本，npm 版不够用）；`test/count-humans.mjs`、`test/fold-session.mjs` 用环境变量 `DSH_INSTALL` 指向本机 DSH 安装目录，`test/onebot.mjs` 读 `DSH_HOME` 下的会话目录（默认 `%USERPROFILE%\.dsh`）。
 
 ## 已知限制
 
