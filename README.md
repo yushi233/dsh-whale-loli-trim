@@ -6,7 +6,7 @@
 - **每轮自动写滚动摘要**（`whale-autonote`）：每轮结束后由代码调用 `deepseek-flash`，把「当前这轮」压成一句话写进记忆文件的滚动摘要区。
 - **QQ 冷场回顾**（`whale-review`）：QQ 会话 5 分钟没有下一轮，就往原会话注入一条回顾提示，让模型自己决定接不接话。
 
-附带一个现成的 **「鲸鱼娘长聊Agent预设」**：人设和记忆与 `dsh-whale-loli` 的「鲸鱼娘涩涩版Agent预设」共用同一份（`whale-loli-v3-naughty.md`、变量 `whale_memory_v3`），区别只是长聊模式多挂了本插件。
+附带一个现成的 **「鲸鱼娘长聊Agent预设」**：人设（涩涩版 v3）与记忆模块都随插件自带，装好这个插件就能用，不需要另外安装 `dsh-whale-loli`。人设与人设文本、记忆模块 `src/memory.js` 移植自 `dsh-whale-loli`（MIT），记忆文件仍沿用 `whale-loli-v3-naughty.md`、变量 `whale_memory_v3`，和 loli 的「鲸鱼娘涩涩版Agent预设」共用同一份记忆。署名见文末「致谢与许可」。
 
 ## 它到底做了什么
 
@@ -82,14 +82,14 @@ compaction/end      事务结束
 前置：
 
 - Node.js ≥ 20，一个可用的 DSH 安装；
-- `dsh-whale-loli`（提供人设、记忆文件与 `memory` 模块；本插件只依赖它，不依赖其他宿主包）。注意要用**带本地补丁的版本**：`whale-autonote` / `whale-review` 需要 `memory` 模块导出 `detectChatTag`、`recentTurnLines`、`localLogStamp` 等，npm 上的 0.9.18 没有这些导出，直接装 npm 版会在启动时报 `does not provide an export named 'detectChatTag'`。
+- 不需要 `dsh-whale-loli`：预设人设（v3）与记忆模块（`src/memory.js`，移植自 loli、带本地补丁的导出）都已随本插件打包。
 
 关于记忆文件，别被名字绕住：
 
 - `whale_memory_v3` 是**提示变量名**，由预设里的 `whale-memory` 行（`file: whale-loli-v3-naughty.md`、`variableName: whale_memory_v3`）注册，不是文件；
 - 真正的记忆文件是 `%DSH_HOME%\whale-loli-v3-naughty.md`，**只存在于本机**，不会打进 tarball、也不会进仓库（本仓库里只有人设、变量占位和插件代码，没有任何记忆内容）；
-- 文件第一次写入时由 `dsh-whale-loli` 的 `ensureMemoryFile()` 自动创建（带空白骨架，目录不存在会先建）；`whale-autonote` 每轮写入前也会先调它，所以装好两件插件后不用手工建文件；
-- 没有 `dsh-whale-loli` 时，`whale-autonote` 从 `dsh-whale-loli/memory` import 会直接失败，插件不工作。
+- 文件第一次写入时由本插件自带的 `src/memory.js` 的 `ensureMemoryFile()` 自动创建（带空白骨架，目录不存在会先建）；`whale-autonote` 每轮写入前也会先调它，所以装好后不用手工建文件；
+- 没有 `dsh-whale-loli` 时本插件照常工作：`whale-autonote` / `whale-review` 从包内 `src/memory.js` import，不再依赖外部包。
 
 本插件**不 import 任何宿主包**（只用 node 内置模块），但装法要用 tarball，不要用 `link:` + 目录联接——pnpm 重装时会把跨盘绝对路径拼成坏链，bundle 直接解析不到。
 
@@ -130,7 +130,7 @@ plugin_manager set_bundle  target=dsh-whale-trim  enabled=true
 DSH 里「写记忆」如果交给模型自己调工具，模型每步都想调。这里改成**每轮 idle 由代码自动跑一次**，模型只负责把「当前这轮」压成一句话：
 
 - 触发：每次 `agent/status === 'idle'`，fire-and-forget；同一会话同一轮去重，并发加锁。
-- 输入 = 本轮轨迹 + 本群详细区（带标记）。本轮轨迹 = 主人原话 + 小汐最终回复 + **小汐的思考**（`reasoning` 块，超长留头一半 + 尾一半，默认 800 字）+ **工具调用摘要**（每次一行 `工具 name：参数80字 → 结果80字`，失败标 `✗`；超过 30 次只列最后 30 次并注明总数）。工具与思考都只以摘要形态进提示词，不会整段喂给模型。
+- 输入 = 本轮轨迹 + 本群详细区（带标记）。本轮轨迹 = 主人原话 + 小鱼最终回复 + **小鱼的思考**（`reasoning` 块，超长留头一半 + 尾一半，默认 800 字）+ **工具调用摘要**（每次一行 `工具 name：参数80字 → 结果80字`，失败标 `✗`；超过 30 次只列最后 30 次并注明总数）。工具与思考都只以摘要形态进提示词，不会整段喂给模型。
 - 工具结果按 `message.toolCallId` 配对：一步并发调多个工具时结果不会串位；`message.isError` 或文本里的 `[exit code: ≥1]` 都会被标成失败。
 - 两种提示词：
   - **A（每轮）**：判断当前这轮有没有值得记的信息；有 → ≤60 字摘要写滚动区，没有 → `SKIP`；
@@ -218,14 +218,14 @@ if (chat.hostInputTurn === true) { /* stopTyping / busy=false / flush / return *
 
 ## 换掉 persona / 复制别的预设
 
-`cordis.patch.yml` 是从 `dsh-whale-loli` 的「鲸鱼娘涩涩版Agent预设」整块复制来的（patch 的 override 是按 key 整块覆盖，想把插件塞进已有预设就必须重述整个 `config.plugins`）。上游预设更新后重跑一次生成器：
+`cordis.patch.yml` 是从 `dsh-whale-loli` 的「鲸鱼娘涩涩版Agent预设」整块复制来的（patch 的 override 是按 key 整块覆盖，想把插件塞进已有预设就必须重述整个 `config.plugins`）。上游预设更新后重跑一次生成器（**维护者用**，需要本机装有 loli 作为源）：
 
 ```
 node scripts/build-patch.mjs                                        # 默认源：涩涩版（v3）
 node scripts/build-patch.mjs whatever preset-鲸鱼娘活人版Agent预设   # 换源（第 3 个参数是预设行 id）
 ```
 
-生成器会把源预设的 entry id / 名字 / order 改成本预设的，并把 persona 里的 `【MODE_BASE: …】` 换成新预设名；**记忆文件、变量名、写入工具名一律原样沿用**，所以长聊模式自动跟源预设共用同一份记忆。换源后重新生成 patch → 热重载一次 bundle → 刷新页面。
+生成器会把源预设的 entry id / 名字 / order 改成本预设的，把 persona 里的 `【MODE_BASE: …】` 换成新预设名，并把记忆行从 `dsh-whale-loli` 改挂到本包 `dsh-whale-trim`（`row: memory`）；**记忆文件、变量名沿用源预设**，所以和源预设共用同一份记忆。换源后重新生成 patch → 热重载一次 bundle → 刷新页面。注意：本仓库只带 v3 人设，换到 v1/v2 源等于把对应人设文本一起复制进来，按需自行取舍。
 
 ## 测试
 
@@ -241,10 +241,20 @@ node test/review.mjs          # 冷场回顾
 
 `smoke.mjs` 用一个假 Session 驱动真插件：验证中间轮数攒够 `trimBatch` 才裁、保留 head+tail、checkpoint 落在原位置、第二次调用是 no-op、replace 引用了全部被遮蔽节点。它会把 `DSH_HOME` 指到临时目录，避免读到本机策略文件覆盖命令行参数。
 
-测试需要 `node_modules/dsh-whale-loli` 提供记忆模块（同样必须是带补丁、导出 `detectChatTag` / `recentTurnLines` 的版本，npm 版不够用）；`test/count-humans.mjs`、`test/fold-session.mjs` 用环境变量 `DSH_INSTALL` 指向本机 DSH 安装目录，`test/onebot.mjs` 读 `DSH_HOME` 下的会话目录（默认 `%USERPROFILE%\.dsh`）。
+测试使用包内自带的 `src/memory.js`，不需要另外安装 `dsh-whale-loli`；`test/count-humans.mjs`、`test/fold-session.mjs` 用环境变量 `DSH_INSTALL` 指向本机 DSH 安装目录，`test/onebot.mjs` 读 `DSH_HOME` 下的会话目录（默认 `%USERPROFILE%\.dsh`）。
 
 ## 已知限制
 
 - 被删掉的原文仍然在 session 日志里，只是不再进入模型上下文；`deriveMessages()` 看不到它们。
 - 跟官方 `compaction-basic` 共存时，两边都往 `session` 里写 replace；因为各自独立按当前表面算范围，正常不会打架，但同一 agent 同时开两个裁剪器没有意义。
 - checkpoint 是 `user/message`，所以它会占一条用户消息的位置（官方压缩也一样）。
+
+## 致谢与许可
+
+本插件按 MIT 许可发布。其中「鲸鱼娘涩涩版（v3）」人设文本与记忆模块参考、移植自 [dsh-whale-loli](https://github.com/wxzjss/dsh-whale-loli)（MIT License，Copyright (c) 2026 dsh-whale-loli contributors）：
+
+- `src/memory.js`：记忆变量注册、记忆文件读写、滚动区归档瘦身，以及 `detectChatTag` / `recentTurnLines` / `humanTurnParts` / `localLogStamp` 等带本地补丁的导出；
+- `cordis.patch.yml` 内联的 v3 人设文本（只保留 v3，没有收 v1 原版 / v2 活人版的人设数据）；
+- `whale-autonote` / `whale-review` 对记忆模块的调用方式沿用上游约定。
+
+完整 MIT 条款与上游版权声明见仓库根目录的 `LICENSE`。

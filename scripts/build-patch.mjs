@@ -10,7 +10,8 @@
  *
  * 默认源 = 「鲸鱼娘涩涩版Agent预设」（v3 人设，记忆文件 whale-loli-v3-naughty.md、
  * 变量 whale_memory_v3、工具 whale_memory_v3_add）。复制时这些记忆相关配置原样保留，
- * 所以长聊预设和原版 v3 预设共用同一份记忆文件。
+ * 但把记忆行改挂到本包自己（dsh-whale-trim 的 row: memory，src/memory.js 移植自
+ * dsh-whale-loli），所以装本插件即可独立工作。
  *
  * 用法：node scripts/build-patch.mjs [whale-loli 的 patch 路径] [源预设 id]
  */
@@ -37,8 +38,8 @@ const TAIL_TURNS = DEFAULTS.tailTurns
 const CAP_TURNS = HEAD_TURNS + TAIL_TURNS
 
 // 描述里不写死轮次：上限由策略文件决定，这里只报插件自己的出厂默认。
-const NEW_DESCRIPTION = '鲸鱼娘涩涩版（v3）人设 + 本地历史裁剪（长聊模式）：和「鲸鱼娘涩涩版Agent预设」共用同一份记忆'
-  + '（whale-loli-v3-naughty.md / whale_memory_v3）。轮次上限由策略文件决定（出厂默认保留最早 '
+const NEW_DESCRIPTION = '鲸鱼娘涩涩版（v3）人设 + 本地历史裁剪（长聊模式）：自带 v3 人设与记忆模块'
+  + '（移植自 dsh-whale-loli，记忆文件 whale-loli-v3-naughty.md / 变量 whale_memory_v3）。轮次上限由策略文件决定（出厂默认保留最早 '
   + `${HEAD_TURNS} 轮 + 最近 ${TAIL_TURNS} 轮，即最多 ${CAP_TURNS} 轮），中间的轮次由本地代码折叠成一条 checkpoint，`
   + '不经过模型总结。当前策略在 %DSH_HOME%\\whale-trim.json，改完下一轮生效。'
 
@@ -130,16 +131,16 @@ const pluginRow = [
 const output = [
   '# dsh-whale-trim bundle patch — 「鲸鱼娘长聊Agent预设」',
   '#',
-  `# 这条预设 = dsh-whale-loli 的「${SOURCE_ID}」原样（同一个人设、同一份`,
-  `# 记忆文件和同一个记忆变量/工具）+ 一个 whale-trim 插件行，所以它和`,
-  `# 「${SOURCE_ID}」共用同一份记忆。插件在每轮第一步检查：去掉最早留下的 N 轮和最近的 M 轮，中间还有`,
+  `# 这条预设 = 鲸鱼娘涩涩版（v3）人设（源自 dsh-whale-loli 的「${SOURCE_ID}」）+`,
+  '# 本插件自带的记忆模块（src/memory.js，移植自 dsh-whale-loli）+ 一个 whale-trim 插件行。',
+  '# 装本插件即可独立工作，不需要另外安装 dsh-whale-loli。插件在每轮第一步检查：去掉最早留下的 N 轮和最近的 M 轮，中间还有',
   '# trimBatch 轮以上，就把中间那些表面节点 replace 成一条本地生成的 checkpoint',
   '# 消息（不经过模型总结）。',
   '#',
   '# 由 scripts/build-patch.mjs 生成；改上游预设后重跑一次即可。',
   '- insert:',
   '',
-  ...annotated,
+  ...annotated.map((line) => line.replace("name: 'dsh-whale-loli'", 'name: dsh-whale-trim')),
   ...pluginRow,
   '',
 ]

@@ -29,7 +29,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { localLogStamp } from 'dsh-whale-loli/memory'
+import { localLogStamp } from './memory.js'
 
 export const name = 'whale-review'
 

@@ -21,8 +21,8 @@
  * 与 memory.js 的分工：memory.js 的 idle 钩子只做「滚动区超上限归档瘦身」（prune），
  * 详细区与滚动区的**写入**全部在这里。memory.js 里的 whale_memory_*_add 工具已删。
  *
- * 依赖 dsh-whale-loli/memory 的导出（parseMemory/renderMemory/appendRolling/
- * detectChatTag/messageLineText/recentTurnLines/ensureMemoryFile/memoryPath），
+ * 依赖 ./memory.js（移植自 dsh-whale-loli）的导出（parseMemory/renderMemory/
+ * appendRolling/detectChatTag/messageLineText/recentTurnLines/ensureMemoryFile/memoryPath），
  * 不直接写事件到 session。
  *
  * @module dsh-whale-trim/src/autonote
@@ -45,7 +45,7 @@ import {
   localLogStamp,
   DEFAULT_TURN_LIMIT,
   DEFAULT_DETAIL_LIMIT,
-} from 'dsh-whale-loli/memory'
+} from './memory.js'
 
 export const name = 'whale-autonote'
 

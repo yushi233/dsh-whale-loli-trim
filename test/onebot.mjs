@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import zlib from 'node:zlib'
 
-const memory = await import('dsh-whale-loli/memory')
+const memory = await import('../src/memory.js')
 const { extractCurrentTurn } = await import('../src/autonote.js')
 
 function assert(cond, message) {

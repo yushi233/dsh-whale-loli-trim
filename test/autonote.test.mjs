@@ -1,8 +1,7 @@
 /**
  * autonote 离线测试：不装 DSH，直接跑 runAutonote。
  *
- * 依赖工作区里的桩 node_modules/dsh-whale-loli/memory.js，
- * 它把 profile 里真实的 memory.js 转出来。
+ * 直接用本插件自带的 src/memory.js（移植自 dsh-whale-loli）。
  *
  * 运行：node test/autonote.test.mjs
  */
@@ -17,7 +16,7 @@ process.env.DSH_HOME = home
 
 const { __internals } = await import('../src/autonote.js')
 const { runAutonote, extractCurrentTurn, buildPromptAInput, markerOf, stripMarker, DEFAULTS } = __internals
-const { parseMemory, memoryPath } = await import('../src/../node_modules/dsh-whale-loli/memory.js')
+const { parseMemory, memoryPath } = await import('../src/memory.js')
 
 let passed = 0
 let failed = 0
