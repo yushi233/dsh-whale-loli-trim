@@ -144,14 +144,68 @@ DSH 里「写记忆」如果交给模型自己调工具，模型每步都想调�
 - 回顾回合的 kind 不是 onebot ⇒ 回顾结束后只拆钟、不上钟：一次冷场只回顾一次；宿主重启 / `/new` 不会恢复钟。
 - 回不回由模型按 onebot 的沉默哨兵决定：输出以 `[[不回]]` / `[[NO_REPLY]]`（全角也认）开头就被吞掉。
 
-**必须一起打宿主补丁**：`dsh-onebot-qq` 会把非本插件派发的回合标成 `hostInputTurn`，于是 `assistant/message` 与 `turn/end` 都不投递 QQ。在 `node_modules\dsh-onebot-qq\lib\bridge.js` 的 `user/message` 分支（`source?.kind === 'plugin:dsh-onebot'` 那两行旁边）加：
+**必须一起打宿主补丁**：`dsh-onebot-qq` 默认只投递「本插件派发的回合」，冷场回顾这种外部插件直接 followup 进来的回合会被当成宿主回合、整轮回复被吞掉。补丁产物在 `patches\dsh-onebot-qq-0.10.0-whale-review.patch`，针对 npm 上 `dsh-onebot-qq@0.10.0` 的 `lib\bridge.js`，加了四处逻辑：
+
+1. `turn/start` 记 `chat.hostInputTurn`：`pendingTurnRoles` 里有角色 = 本插件派发的 QQ 回合，队列为空 = 宿主/Web/外部插件回合；
+2. `user/message` 收到 `source.kind === 'plugin:dsh-onebot'` 或 `'plugin:whale-review'` 时把 `hostInputTurn` 纠偏回 `false`；
+3. `assistant/message` 对宿主回合跳过投递；
+4. `turn/end` 对宿主回合只收尾本地状态，不发 QQ。
+
+打补丁（在解包后的 `dsh-onebot-qq` 目录里）：
+
+```powershell
+cd %DSH_HOME%\profiles\web\node_modules\dsh-onebot-qq
+git apply -p1 <本仓库>\patches\dsh-onebot-qq-0.10.0-whale-review.patch
+# 没有 git 就把 patch 内容手动插进去：结构就上面四条，锚点是 user/message / turn/start / assistant/message / turn/end 四个分支
+```
+
+验证：
+
+```powershell
+Select-String -Path lib\bridge.js -Pattern 'plugin:whale-review'
+```
+
+能搜到就算打上了。**升级或重装 `dsh-onebot-qq` 会覆盖 `bridge.js`，需要重打**；不打的话，回顾照常跑、DSH 里能看到，但 QQ 里收不到回复。
+
+<details>
+<summary>手工插入的最小片段（不想用 patch 时）</summary>
+
+`user/message` 分支，在 `user-question-reply` 那段后面：
 
 ```js
+if (source?.kind === 'plugin:dsh-onebot')
+    chat.hostInputTurn = false;
 if (source?.kind === 'plugin:whale-review')
     chat.hostInputTurn = false;
 ```
 
-升级/重装 `dsh-onebot-qq` 后要重打；不打的话，回顾照常跑、DSH 里能看到，但 QQ 里收不到回复。
+`turn/start` 分支，把这一行：
+
+```js
+chat.activeTurnRole = chat.pendingTurnRoles.shift() ?? this.hostTurnRole(chatId);
+```
+
+换成：
+
+```js
+const dispatchedRole = chat.pendingTurnRoles.shift();
+chat.hostInputTurn = dispatchedRole === undefined;
+chat.activeTurnRole = dispatchedRole ?? this.hostTurnRole(chatId);
+```
+
+`assistant/message` 分支开头加：
+
+```js
+if (chat.hostInputTurn === true)
+    return;
+```
+
+`turn/end` 分支开头加（内容照 patch 原文，只收尾本地状态）：
+
+```js
+if (chat.hostInputTurn === true) { /* stopTyping / busy=false / flush / return */ }
+```
+</details>
 
 参数在 `src/review.js` 的 `DEFAULTS`：`reviewAfterMs`（默认 `300000`）、`scopes`（`onebot-private-` / `onebot-group-`）、`dryRun`。日志：`%DSH_HOME%\whale-review.log`。
 

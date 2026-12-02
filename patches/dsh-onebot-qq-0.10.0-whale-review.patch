@@ -1,0 +1,67 @@
+diff --git a/lib/bridge.js b/lib/bridge.js
+index cb225c2..58c76f1 100644
+--- a/lib/bridge.js
++++ b/lib/bridge.js
+@@ -1163,6 +1163,16 @@ export class ChatBridge {
+             const source = event.data.source;
+             if (source?.kind === 'user-question-reply')
+                 this.activeQuestion.delete(chatId);
++            // 本地补丁：插件自己派发的 QQ 消息到了，说明这一轮其实是 QQ 回合 ——
++            // 纠偏回 false，防队列残留把正常回合误判成宿主回合、整轮回复被吞。
++            if (source?.kind === 'plugin:dsh-onebot')
++                chat.hostInputTurn = false;
++            // 本地补丁（2026-11-26 加，配 dsh-whale-trim 的 whale-review）：冷场回顾是
++            // 外部插件直接 followup 进来的，不是本插件派发，pendingTurnRoles 队列为空，
++            // 照上面的兜底会被当成宿主回合、整轮回复被吞。这里同样纠偏回 false，让回顾
++            // 的回复照常走 QQ 出站；它若输出 [[不回]] 之类的沉默哨兵，outbound 会吞掉。
++            if (source?.kind === 'plugin:whale-review')
++                chat.hostInputTurn = false;
+             return;
+         }
+         if (event.type === 'turn/start') {
+@@ -1174,7 +1184,12 @@ export class ChatBridge {
+             // (M1-A2): turns the plugin did not dispatch (host/web input) find an
+             // empty queue and fall back to the initiator-based判定（T1 PR port：
+             // 私聊查管理员名单，群聊 fail-closed member）。
+-            chat.activeTurnRole = chat.pendingTurnRoles.shift() ?? this.hostTurnRole(chatId);
++            // 本地补丁（hostInputTurn，2026-11-18 加）：插件自己派发的回合会在
++            // pendingTurnRoles 里留一个角色，宿主/Web/外部插件直接 followup 的回合则
++            // 队列为空 —— 据此标记「这轮不是 QQ 本插件派发的」，投递逻辑据此纠偏或跳过。
++            const dispatchedRole = chat.pendingTurnRoles.shift();
++            chat.hostInputTurn = dispatchedRole === undefined;
++            chat.activeTurnRole = dispatchedRole ?? this.hostTurnRole(chatId);
+             chat.lastActivityAt = Date.now();
+             chat.busy = true;
+             // T3 (P2): arm the deferred silent-wait window for this turn（每次模型
+@@ -1183,6 +1198,9 @@ export class ChatBridge {
+             return;
+         }
+         if (event.type === 'assistant/message') {
++            // 本地补丁：宿主（Web/面板）回合一律不投递 —— interim 分条、上下文尾巴都不发。
++            if (chat.hostInputTurn === true)
++                return;
+             // T4 (PR port 上下文尾巴)：模型输出也记进尾巴（开关开启时；沉默哨兵
+             // 回合模型没公开说什么，不记）。放在 deferred 判断前——超时补发跟踪的
+             // 消息同样是真实模型输出，尾巴照记。
+@@ -1204,6 +1222,21 @@ export class ChatBridge {
+         }
+         if (event.type === 'turn/end') {
+             const reason = event.data.reason;
++            // 本地补丁：宿主（Web/面板）回合只收尾本地状态 —— 不补发、不发错误/拦截
++            // 通知、不投递终态文字，免得面板里的对话被顺手发到 QQ。
++            if (chat.hostInputTurn === true) {
++                trace?.emit('agent', { ok: true, reason: '宿主回合结束（不投递 QQ）：' + reason.kind });
++                this.stopTyping(chat);
++                chat.lastActivityAt = Date.now();
++                chat.busy = false;
++                this.queueNoticeChats.delete(chatId);
++                this.deps.log('info', 'turn/end (host input, no delivery) for ' + chatId + ': ' + reason.kind);
++                void this.deps.sessions.flush(chat.agent.session).catch((error) => {
++                    this.deps.log('warn', 'session flush failed: ' + String(error));
++                });
++                void this.saveMappingDebounced();
++                return;
++            }
+             // T4 (P3): a message-turn fault mints ONE MF- reference before any
+             // consumer runs — the trace event (data.ref), the structured log line,
+             // the ⚠️ notice tail and the deferred terminal text all carry the same
