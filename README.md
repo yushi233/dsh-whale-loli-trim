@@ -84,6 +84,13 @@ compaction/end      事务结束
 - Node.js ≥ 20，一个可用的 DSH 安装；
 - `dsh-whale-loli`（提供人设、记忆文件与 `memory` 模块；本插件只依赖它，不依赖其他宿主包）。
 
+关于记忆文件，别被名字绕住：
+
+- `whale_memory_v3` 是**提示变量名**，由预设里的 `whale-memory` 行（`file: whale-loli-v3-naughty.md`、`variableName: whale_memory_v3`）注册，不是文件；
+- 真正的记忆文件是 `%DSH_HOME%\whale-loli-v3-naughty.md`，**只存在于本机**，不会打进 tarball、也不会进仓库（本仓库里只有人设、变量占位和插件代码，没有任何记忆内容）；
+- 文件第一次写入时由 `dsh-whale-loli` 的 `ensureMemoryFile()` 自动创建（带空白骨架，目录不存在会先建）；`whale-autonote` 每轮写入前也会先调它，所以装好两件插件后不用手工建文件；
+- 没有 `dsh-whale-loli` 时，`whale-autonote` 从 `dsh-whale-loli/memory` import 会直接失败，插件不工作。
+
 本插件**不 import 任何宿主包**（只用 node 内置模块），但装法要用 tarball，不要用 `link:` + 目录联接——pnpm 重装时会把跨盘绝对路径拼成坏链，bundle 直接解析不到。
 
 ```
