@@ -1,0 +1,37 @@
+{
+  "name": "dsh-whale-trim",
+  "version": "0.2.4",
+  "description": "给 DSH 会话加三件本地能力：按轮次裁剪历史（保留最早 N 轮 + 最近 M 轮，中间由本地代码折叠成 checkpoint）、每轮 idle 自动写滚动摘要（模型判断写入/跳过、详细区带摘要标记）、QQ 冷场 5 分钟后往原会话注入一条回顾提示。附带现成的「鲸鱼娘长聊Agent预设」模式。",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "agent-preset",
+    "context",
+    "history-window",
+    "memory"
+  ],
+  "exports": {
+    ".": "./src/index.js",
+    "./trim": "./src/trim.js",
+    "./autonote": "./src/autonote.js",
+    "./review": "./src/review.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

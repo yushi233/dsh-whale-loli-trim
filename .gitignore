@@ -1,0 +1,11 @@
+# DSH 运行时装出来的副本与测试临时依赖，不进仓库
+node_modules/
+
+# npm pack 产物（发布/安装用，历史版本留在本地 dist，靠 git tag 记录版本）
+dist/
+
+# 日志与临时文件
+*.log
+tmp/
+*.bak
+*.bak-*

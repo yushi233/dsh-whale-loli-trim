@@ -1,0 +1,189 @@
+# dsh-whale-trim
+
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加三件本地能力：
+
+- **按轮次裁剪历史**：保留开头 N 轮 + 最近 M 轮，中间的轮次由本地代码折叠成一条 checkpoint——不调用模型、不做 LLM 总结。
+- **每轮自动写滚动摘要**（`whale-autonote`）：每轮结束后由代码调用 `deepseek-flash`，把「当前这轮」压成一句话写进记忆文件的滚动摘要区。
+- **QQ 冷场回顾**（`whale-review`）：QQ 会话 5 分钟没有下一轮，就往原会话注入一条回顾提示，让模型自己决定接不接话。
+
+附带一个现成的 **「鲸鱼娘长聊Agent预设」**：人设和记忆与 `dsh-whale-loli` 的「鲸鱼娘涩涩版Agent预设」共用同一份（`whale-loli-v3-naughty.md`、变量 `whale_memory_v3`），区别只是长聊模式多挂了本插件。
+
+## 它到底做了什么
+
+DSH 的会话历史是「表面节点序列」，模型看到的历史由 `deriveMessages()` 从这些节点投影出来。表面只支持两种改动：追加，或者用一条新事件 **replace** 掉一段连续节点（被替换的节点从此不再进入模型请求）。官方压缩走的就是这个机制，只是摘要来自模型。
+
+本插件复用同一套事件协议，但摘要是本地生成的：
+
+```
+compaction/start    事务开始（log-only）
+compaction/summary  { provider: 'history-window', model: 'truncate-v1', shadowedRange, ... }
+                    ↑ 就是 token-meter 认的 shadow price，不带 rawOutput/llmStreamCall = 模板摘要器
+user/message        checkpoint 消息 + surfaceOp: { op: 'replace', startSeq, endSeq }
+compaction/end      事务结束
+```
+
+因为是官方形状，聊天界面会把它显示成正常的**压缩标记**，不会当成你自己发的消息。
+
+## 轮次怎么算
+
+「一轮」= 你亲手发的一条消息（`user/message` 且 `source.kind` 是 `'user'` 或 `'plugin:dsh-onebot'`——QQ 消息用后者）。运行时注入的上下文、notice 不算。
+
+裁剪边界永远落在两次提问之间，所以不会劈开 tool call / tool result 配对。
+
+触发时机：每轮的第 1 步（`agent/pre-step`），先算后聊——裁剪在你这一轮真正发请求之前就已经生效。
+
+## 参数
+
+默认策略文件：`%DSH_HOME%\whale-trim.json`，**第一次挂载时自动生成**，改完下一轮就生效，不用重启：
+
+```json
+{
+  "enabled": true,
+  "headTurns": 2,
+  "tailTurns": 18,
+  "trimBatch": 3
+}
+```
+
+这组默认值 = 上下文里最多留 20 轮（最早 2 轮 + 最近 18 轮），中间攒够 3 轮就折叠一次。想留得更少就把 `tailTurns` 调小，比如 30 轮上限用 `headTurns: 2, tailTurns: 28`。
+
+| 字段 | 默认 | 含义 |
+| --- | --- | --- |
+| `enabled` | `true` | 关掉就完全不裁 |
+| `headTurns` | `2` | 保留最早几轮（system prompt 之外的开场上下文） |
+| `tailTurns` | `18` | 保留最近几轮（和 `headTurns` 一起决定上限：2 + 18 = 20） |
+| `trimBatch` | `3` | 中间积攒到这么多轮才裁一次，避免每一轮都留一个压缩标记 |
+| `outline` | `true` | checkpoint 里列出被删轮次的提问摘录 |
+| `outlinePerTurnChars` | `80` | 每条摘录的字符上限 |
+| `outlineMaxChars` | `4000` | 摘录总字符上限 |
+| `maxCheckpointChars` | `6000` | checkpoint 正文总上限 |
+| `dryRun` | `false` | 只算不裁，计划写进日志 |
+| `log` | `true` | 诊断写 `%DSH_HOME%\whale-trim.log` |
+
+策略文件路径可用环境变量 `DSH_WHALE_TRIM_POLICY` 或插件配置的 `policyFile` 改到别处（相对路径按当前工作目录解析）。
+
+参数也可以写进预设行（可选；生成器默认不写）：
+
+```yaml
+- id: whale-trim
+  name: dsh-whale-trim
+  config:
+    headTurns: 2
+    tailTurns: 18
+    trimBatch: 3
+```
+
+**优先级**：默认值 < 插件行 config < 策略文件。只要 `%DSH_HOME%\whale-trim.json` 存在，它就是最终生效的那份。
+
+文件改了但 JSON 写坏时，插件会沿用上一份能用的策略，不会打断对话。
+
+## 安装
+
+前置：
+
+- Node.js ≥ 20，一个可用的 DSH 安装；
+- `dsh-whale-loli`（提供人设、记忆文件与 `memory` 模块；本插件只依赖它，不依赖其他宿主包）。
+
+本插件**不 import 任何宿主包**（只用 node 内置模块），但装法要用 tarball，不要用 `link:` + 目录联接——pnpm 重装时会把跨盘绝对路径拼成坏链，bundle 直接解析不到。
+
+```
+node scripts/pack-install.mjs            # 用当前 package.json 的版本
+node scripts/pack-install.mjs 0.2.5      # 先改版本再打包
+```
+
+它做四件事：
+
+1. `npm pack` 出 `dist\dsh-whale-trim-<version>.tgz`；
+2. 把 tgz 解成 `%DSH_HOME%\profiles\web\node_modules\dsh-whale-trim` 的真实目录；
+3. 把 profile `package.json` 的 `dependencies.dsh-whale-trim` 写成 `file:<tgz 绝对路径>`；
+4. 确认 `dsh.profile.bundles` 里有它。
+
+装完不用重启整个 DSH：profile 的 bundle 列表会被热加载，刷新页面后 Agent 预设里就出现「鲸鱼娘长聊Agent预设」，选它开新会话即可。
+
+改了预设组成（重新生成 patch、换人设源）之后，预设的名称/描述是启动期 compose 出来的，需要再热重载一次本 bundle 才会刷新：
+
+```
+plugin_manager set_bundle  target=dsh-whale-trim  enabled=false
+plugin_manager set_bundle  target=dsh-whale-trim  enabled=true
+```
+
+`set_bundle` 有时会回 `application: "restart-required"`（理由 `unmanaged-plugin`，因为已有会话挂过这个插件）；刷新页面后新的预设描述一般也已生效。
+
+改完代码后，判断宿主真的加载了新代码的唯一凭据是 **mounted 日志里带版本号**：
+
+```
+%DSH_HOME%\whale-trim.log       whale-trim mounted v0.2.x
+%DSH_HOME%\whale-autonote.log   mounted v0.2.x (file=…, summarizer=…, provider=…, model=…)
+```
+
+日志里没版本号 = 跑的是老代码，重启 DSH 后才会替换 profile 里已安装模块。
+
+## 每轮自动记忆（whale-autonote）
+
+DSH 里「写记忆」如果交给模型自己调工具，模型每步都想调。这里改成**每轮 idle 由代码自动跑一次**，模型只负责把「当前这轮」压成一句话：
+
+- 触发：每次 `agent/status === 'idle'`，fire-and-forget；同一会话同一轮去重，并发加锁。
+- 输入 = 本轮轨迹 + 本群详细区（带标记）。本轮轨迹 = 主人原话 + 小汐最终回复 + **小汐的思考**（`reasoning` 块，超长留头一半 + 尾一半，默认 800 字）+ **工具调用摘要**（每次一行 `工具 name：参数80字 → 结果80字`，失败标 `✗`；超过 30 次只列最后 30 次并注明总数）。工具与思考都只以摘要形态进提示词，不会整段喂给模型。
+- 工具结果按 `message.toolCallId` 配对：一步并发调多个工具时结果不会串位；`message.isError` 或文本里的 `[exit code: ≥1]` 都会被标成失败。
+- 两种提示词：
+  - **A（每轮）**：判断当前这轮有没有值得记的信息；有 → ≤60 字摘要写滚动区，没有 → `SKIP`；
+  - **B（flush）**：只要有行要被顶掉，就把该会话在详细区里的**全部行**发给模型（已摘要的只当背景，禁止重压），它只合并标 `[未摘要]` 的那几行；合并出的摘要会把这些行全部标成同一个新摘要号；
+  - **B 之后照样走 A**：本轮新行没被 B 标记，就按 A 再判断一次。
+- 详细区每行末尾带标记：`⟦已摘要 R0039⟧` 或 `⟦未摘要⟧`；详细区按 FIFO 追加、超出 `detailLimit` 顶最旧。
+- 模型固定 `deepseek-flash` + `reasoningEffort: low`，`maxTokens: 8192`，15s 超时；失败/空回时用本轮原文裁剪兜底。
+- 防重表落盘到 `%DSH_HOME%\whale-autonote-seen.json`，宿主重启后不会把「重启前最后那一轮」再处理一遍；子代理（`session.meta.origin === 'subagent'`）不写。
+- 参数（provider/model/summarizer/timeout 等）在 `src/autonote.js` 的 `DEFAULTS`。
+- 日志：`%DSH_HOME%\whale-autonote.log`，每次 idle 会落 `B 请求：…` / `A 请求：…` 两行（带行数/字数），方便对时序。
+
+## QQ 冷场回顾（whale-review）
+
+- 每个会话一个钟：`agent/status === 'idle'` 上钟（默认 5 分钟后到期），`running` 拆钟。
+- **只给 QQ 触发的会话上钟**：`agent/inbox/inserted` 的 `message.source.kind` 是 `plugin:dsh-onebot` 才算 QQ；Web/宿主消息拆钟且不上钟；其他注入既不改来源也不拆钟。
+- 钟响后三项核对，任一不成立就放弃：期间没有新回合、此刻仍是 `idle`、距最后活动 ≥ `reviewAfterMs`。
+- 注入的是一段提示（`src/review.js` 的 `REVIEW_PROMPT`），`source.kind = 'plugin:whale-review'`。用途是「有人抛梗没人接 → 接一句」「提问没人理 → 闹点小情绪」，并明确禁止报冷场时长、@ 人催、连发。
+- 回顾回合的 kind 不是 onebot ⇒ 回顾结束后只拆钟、不上钟：一次冷场只回顾一次；宿主重启 / `/new` 不会恢复钟。
+- 回不回由模型按 onebot 的沉默哨兵决定：输出以 `[[不回]]` / `[[NO_REPLY]]`（全角也认）开头就被吞掉。
+
+**必须一起打宿主补丁**：`dsh-onebot-qq` 会把非本插件派发的回合标成 `hostInputTurn`，于是 `assistant/message` 与 `turn/end` 都不投递 QQ。在 `node_modules\dsh-onebot-qq\lib\bridge.js` 的 `user/message` 分支（`source?.kind === 'plugin:dsh-onebot'` 那两行旁边）加：
+
+```js
+if (source?.kind === 'plugin:whale-review')
+    chat.hostInputTurn = false;
+```
+
+升级/重装 `dsh-onebot-qq` 后要重打；不打的话，回顾照常跑、DSH 里能看到，但 QQ 里收不到回复。
+
+参数在 `src/review.js` 的 `DEFAULTS`：`reviewAfterMs`（默认 `300000`）、`scopes`（`onebot-private-` / `onebot-group-`）、`dryRun`。日志：`%DSH_HOME%\whale-review.log`。
+
+## 换掉 persona / 复制别的预设
+
+`cordis.patch.yml` 是从 `dsh-whale-loli` 的「鲸鱼娘涩涩版Agent预设」整块复制来的（patch 的 override 是按 key 整块覆盖，想把插件塞进已有预设就必须重述整个 `config.plugins`）。上游预设更新后重跑一次生成器：
+
+```
+node scripts/build-patch.mjs                                        # 默认源：涩涩版（v3）
+node scripts/build-patch.mjs whatever preset-鲸鱼娘活人版Agent预设   # 换源（第 3 个参数是预设行 id）
+```
+
+生成器会把源预设的 entry id / 名字 / order 改成本预设的，并把 persona 里的 `【MODE_BASE: …】` 换成新预设名；**记忆文件、变量名、写入工具名一律原样沿用**，所以长聊模式自动跟源预设共用同一份记忆。换源后重新生成 patch → 热重载一次 bundle → 刷新页面。
+
+## 测试
+
+```
+node test/smoke.mjs                                        # 默认策略 h2/t18/b3，120 轮
+node test/smoke.mjs '{"headTurns":2,"tailTurns":10,"trimBatch":3}'      # 换策略
+node test/smoke.mjs '{"headTurns":2,"tailTurns":10,"trimBatch":3}' 15   # 顺带换轮数
+
+node test/autonote.test.mjs   # 自动摘要：提取/防重/写入/B 合并/工具摘要/思考截断等
+node test/onebot.mjs          # QQ 消息来源识别与详细区
+node test/review.mjs          # 冷场回顾
+```
+
+`smoke.mjs` 用一个假 Session 驱动真插件：验证中间轮数攒够 `trimBatch` 才裁、保留 head+tail、checkpoint 落在原位置、第二次调用是 no-op、replace 引用了全部被遮蔽节点。它会把 `DSH_HOME` 指到临时目录，避免读到本机策略文件覆盖命令行参数。
+
+测试需要 `node_modules/dsh-whale-loli` 提供记忆模块的桩（`npm install dsh-whale-loli` 即可）；`test/` 下少数诊断脚本写死了本机绝对路径（如会话目录、DSH 安装目录），按需修改后使用。
+
+## 已知限制
+
+- 被删掉的原文仍然在 session 日志里，只是不再进入模型上下文；`deriveMessages()` 看不到它们。
+- 跟官方 `compaction-basic` 共存时，两边都往 `session` 里写 replace；因为各自独立按当前表面算范围，正常不会打架，但同一 agent 同时开两个裁剪器没有意义。
+- checkpoint 是 `user/message`，所以它会占一条用户消息的位置（官方压缩也一样）。
