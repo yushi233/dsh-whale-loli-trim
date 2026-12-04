@@ -269,10 +269,10 @@ node test/review.mjs          # 冷场回顾
 node scripts/fix-bili-session.mjs
 
 # 再把那条会话归档出 bili 的存储；bili 下一次请求会从 dsh 的原始记录重建
-node scripts/fix-bili-session.mjs onebot-private-2205265514-mwyszhel
+node scripts/fix-bili-session.mjs onebot-private-1234567890-mwyszhel
 ```
 
-- 会话 id 就是 `%DSH_HOME%\sessions\--<工作目录>--\` 下的目录名，比如 `onebot-private-2205265514-mwyszhel`。
+- 会话 id 就是 `%DSH_HOME%\sessions\--<工作目录>--\` 下的目录名，比如 `onebot-private-1234567890-mwyszhel`。
 - 脚本默认到 `<DSH_HOME>/profiles/web/node_modules/billion-context` 找 bili；装在别处就用 `BILI_DIST` 指向它的 `dist/index.js`。数据目录不是默认的 `~/.local/share/billion-context/sessions` 时，用 `BILI_DATA` 指向它。
 - 脚本内部调用 `bili sessions archive <id>`：只摘掉 bili 自己的折叠行，**dsh 的 session 日志不受影响**，历史不会丢。
 - 归档后如果 dsh 还报同一条错，重启一次 dsh（bili 内存里还留着旧的 fold id）。

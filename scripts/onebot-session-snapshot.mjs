@@ -11,6 +11,8 @@ if (!out) {
 const HOME = process.env.DSH_HOME ?? path.join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.dsh')
 const MEDIA = path.join(HOME, 'media', 'onebot')
 const SESSIONS = path.join(HOME, 'sessions', '--E-ds_harness_zone--')
+// 要快照的 QQ 号：默认占位，实际用时用 ONEBOT_QQ 指定。
+const QQ = process.env.ONEBOT_QQ ?? '1234567890'
 
 function readJson(p, fallback) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch { return fallback }
@@ -30,7 +32,8 @@ const switchable = readJson(path.join(MEDIA, 'switchable-sessions.json'), {})
 const sessions = []
 if (fs.existsSync(SESSIONS)) {
   for (const name of fs.readdirSync(SESSIONS)) {
-    if (!/^onebot-private-2205265514/.test(name) && name !== 'onebot-private-2205265514') continue
+    if (!name.startsWith('onebot-private-')) continue
+    if (process.env.ONEBOT_QQ && !name.startsWith(`onebot-private-${QQ}`)) continue
     const f = path.join(SESSIONS, name, 'session.v4.jsonl.zstd')
     sessions.push({ id: name, log: statSafe(f) })
   }
@@ -46,11 +49,11 @@ if (fs.existsSync(logFile)) {
 const snap = {
   takenAt: new Date().toISOString(),
   home: HOME,
-  privateMapping: mapping['private:2205265514'] ?? null,
+  privateMapping: mapping[`private:${QQ}`] ?? null,
   allMapping: mapping,
-  retiredPrivate: (Array.isArray(retired) ? retired : []).filter((x) => String(x).includes('2205265514')),
+  retiredPrivate: (Array.isArray(retired) ? retired : []).filter((x) => String(x).includes(QQ)),
   retiredCount: Array.isArray(retired) ? retired.length : null,
-  switchablePrivate: switchable['private:2205265514'] ?? null,
+  switchablePrivate: switchable[`private:${QQ}`] ?? null,
   sessionDirs: sessions,
   mappingFile: statSafe(path.join(MEDIA, 'chat-sessions.json')),
   retiredFile: statSafe(path.join(MEDIA, 'retired-sessions.json')),

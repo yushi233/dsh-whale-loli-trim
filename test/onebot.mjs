@@ -3,7 +3,7 @@
 // 背景：真实会话里 onebot 消息的 source.kind 是 'plugin:dsh-onebot'，以前两处过滤
 // （memory.js:recentTurnLines 与 autonote.js:extractCurrentTurn）只认 'user'，
 // 于是 QQ 原文永远取不到 —— 详细区一直是空的。这里钉死三件事：
-//   1. onebot 消息算一轮，原文按「羽室：咕咕嘎嘎」写进详细区（剥掉前缀和包装标签）；
+//   1. onebot 消息算一轮，原文按「测试用户：咕咕嘎嘎」写进详细区（剥掉前缀和包装标签）；
 //   2. 系统注入（runtime-context / plugin:openviking-memory）仍然不算一轮；
 //   3. extractCurrentTurn 也能取到这轮（autonote 才不会直接 return）。
 // 最后再用一份真实会话文件回放，确认线上数据也能取出来。
@@ -30,7 +30,7 @@ const onebotText = (nick, qq, body, time) =>
   `[${time} ${nick}(${qq})] <user_message qq="${qq}" nickname="${nick}">\n${body}\n</user_message>`
 
 const events = [
-  { type: 'user/message', seq: 1, time: T0, data: { role: 'user', content: [{ type: 'text', text: onebotText('羽室', '2205265514', '你重启吧', '16:41') }], source: { kind: 'plugin:dsh-onebot' } } },
+  { type: 'user/message', seq: 1, time: T0, data: { role: 'user', content: [{ type: 'text', text: onebotText('测试用户', '1234567890', '你重启吧', '16:41') }], source: { kind: 'plugin:dsh-onebot' } } },
   { type: 'user/message', seq: 2, time: T0 + 100, data: { role: 'user', content: [{ type: 'text', text: '<openviking-context source="profile">\n<available-memories>\n  viking://x\n</available-memories>' }], source: { kind: 'plugin:openviking-memory' } } },
   { type: 'assistant/message', seq: 3, time: T0 + 5000, data: { message: { role: 'assistant', content: [{ type: 'reasoning', text: '内心戏不该出现' }, { type: 'text', text: '好，我重启一下～' }] } } },
   { type: 'user/message', seq: 4, time: T0 + 60000, data: { role: 'user', content: [{ type: 'text', text: onebotText('青柠', '10001', '吃糖', '16:42') }, { type: 'image', attachment: { attachmentId: 'a', mediaType: 'image/png', bytes: 1, width: 1, height: 1 } }], source: { kind: 'plugin:dsh-onebot' } } },
@@ -42,7 +42,7 @@ const bySeq = new Map(events.map((e) => [e.seq, e]))
 const surface = { nodes: events.map((e) => e.seq) }
 const eventAt = (seq) => bySeq.get(seq)
 
-const privateAgent = { session: { id: 'onebot-private-2205265514-mww0qgcm', surface, eventAt } }
+const privateAgent = { session: { id: 'onebot-private-1234567890-mww0qgcm', surface, eventAt } }
 const groupAgent = { session: { id: 'onebot-group-1109839785', surface, eventAt } }
 
 const privLines = memory.recentTurnLines(privateAgent, 5)
@@ -50,7 +50,7 @@ console.log('--- 私聊详细区 ---')
 for (const line of privLines) console.log(line)
 
 assert(privLines.length === 2, 'onebot 消息算一轮、系统注入不算（2 轮）')
-assert(privLines[0].includes('羽室：你重启吧'), '剥掉 <user_message> 包装与前缀，用 nickname 当说话人')
+assert(privLines[0].includes('测试用户：你重启吧'), '剥掉 <user_message> 包装与前缀，用 nickname 当说话人')
 assert(!privLines.join('\n').includes('<user_message'), '详细区不留 XML 包装标签')
 assert(!privLines.join('\n').includes('openviking'), 'plugin:openviking-memory 这类系统注入不算一轮')
 assert(!privLines.join('\n').includes('runtime context'), 'runtime-context 不算一轮')
@@ -122,7 +122,7 @@ if (best) {
   const liveBySeq = new Map()
   for (const ev of best) liveBySeq.set(ev.seq, ev)
   const liveNodes = [...liveBySeq.keys()].sort((a, b) => a - b)
-  const liveSession = { id: 'onebot-private-2205265514-mww0qgcm', surface: { nodes: liveNodes }, eventAt: (s) => liveBySeq.get(s) }
+  const liveSession = { id: 'onebot-private-1234567890-mww0qgcm', surface: { nodes: liveNodes }, eventAt: (s) => liveBySeq.get(s) }
   const liveLines = memory.recentTurnLines({ session: liveSession }, 3) ?? []
   console.log('--- 真实会话最近 3 行 ---')
   for (const line of liveLines) console.log(line)
@@ -180,7 +180,7 @@ for (let turn = 1; turn <= QQ_TURNS; turn += 1) {
   qqSession.append('user/message', {
     id: `u${turn}`,
     role: 'user',
-    content: [{ type: 'text', text: onebotText('羽室', '2205265514', `QQ 问题 ${turn}`, '20:00') }],
+    content: [{ type: 'text', text: onebotText('测试用户', '1234567890', `QQ 问题 ${turn}`, '20:00') }],
     source: { kind: 'plugin:dsh-onebot' },
   })
   qqSession.append('assistant/message', { message: { role: 'assistant', content: [{ type: 'text', text: `答 ${turn}` }] } })
@@ -207,6 +207,6 @@ assert(checkpoint !== undefined, '折叠出了 checkpoint')
 const ckText = checkpoint.data.content[0].text
 assert(ckText.includes('QQ 问题 3'), 'checkpoint 里带上被折叠的 QQ 提问')
 assert(!ckText.includes('<user_message'), 'checkpoint 里不留 onebot 包装标签')
-assert(!ckText.includes('[20:00 羽室(2205265514)]'), 'checkpoint 里不留 onebot 说话人前缀')
+assert(!ckText.includes('[20:00 测试用户(1234567890)]'), 'checkpoint 里不留 onebot 说话人前缀')
 
 console.log('全部通过')

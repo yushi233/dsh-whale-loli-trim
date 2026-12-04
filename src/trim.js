@@ -331,7 +331,7 @@ function isCheckpoint(event) {
   return event.type === 'user/message' && event.data?.source?.kind === 'compact-checkpoint'
 }
 
-// onebot 原文：`[16:41 羽室(2205265514)] <user_message qq="…" nickname="羽室">\n正文\n</user_message>`
+// onebot 原文：`[16:41 测试用户(1234567890)] <user_message qq="…" nickname="测试用户">\n正文\n</user_message>`
 // 前缀前还可能叠回复闸的 `[受限用户:仅问答]`。checkpoint 里只要正文。
 function stripOnebotEnvelope(text) {
   const s = String(text ?? '')

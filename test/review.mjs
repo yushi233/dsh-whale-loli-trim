@@ -62,7 +62,7 @@ function makeAgent(sid) {
 }
 
 const GROUP = 'onebot-group-1109839785'
-const PRIVATE = 'onebot-private-2205265514'
+const PRIVATE = 'onebot-private-1234567890'
 
 function boot(config = {}) {
   const ctx = makeCtx()
