@@ -646,7 +646,7 @@ function formatEventTime(value) {
 
 /**
  * 从会话表面取最近 limit 轮的真实原文，一行一轮：
- * `- [时间 · 群1034296247] 主人：… ｜ 小汐：…`。
+ * `- [时间 · 群1034296247] 主人：… ｜ 小鱼：…`。
  *
  * 只认人类自己打的 user/message（`source.kind === 'user'`，以及 QQ 通道的
  * `'plugin:dsh-onebot'`，见 `isHumanSource`）；runtime-context、compact-checkpoint
@@ -691,7 +691,7 @@ export function recentTurnLines(agent, limit = DEFAULT_DETAIL_LIMIT, options = {
     const parts = [];
     const who = turn.speaker !== '' ? turn.speaker : '主人';
     if (turn.user !== '') parts.push(`${who}：${clipText(turn.user, maxUserChars)}`);
-    if (turn.assistant !== '') parts.push(`小汐：${clipText(turn.assistant, maxAssistantChars)}`);
+    if (turn.assistant !== '') parts.push(`小鱼：${clipText(turn.assistant, maxAssistantChars)}`);
     return `- [${formatEventTime(turn.time)}${tag}] ${parts.join(' ｜ ')}`;
   });
 }

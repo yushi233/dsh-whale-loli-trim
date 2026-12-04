@@ -40,7 +40,7 @@ function assert(cond, message) {
 
 assert(lines.length === 3, '只取最近 3 轮（runtime-context 不算）')
 assert(lines[1].includes('主人：第二轮：发你两张图 [图片]'), '用户文本 + [图片] 占位')
-assert(lines[1].includes('小汐：看完了，是两张猫猫图，好可爱。'), '一轮只留最后一段助手正文（工具循环中间话被顶掉）')
+assert(lines[1].includes('小鱼：看完了，是两张猫猫图，好可爱。'), '一轮只留最后一段助手正文（工具循环中间话被顶掉）')
 assert(!lines.join('\n').includes('内心戏'), '思考块不进正文')
 assert(!lines.join('\n').includes('工具输出'), '工具结果不进正文')
 assert(!lines.join('\n').includes('系统注入'), 'runtime-context 不算一轮')

@@ -56,7 +56,7 @@ assert(!privLines.join('\n').includes('openviking'), 'plugin:openviking-memory �
 assert(!privLines.join('\n').includes('runtime context'), 'runtime-context 不算一轮')
 assert(!privLines.join('\n').includes('内心戏'), '思考块不进正文')
 assert(privLines[1].includes('青柠：吃糖 [图片]'), '同群说话人按 nickname 区分，图片留占位符')
-assert(privLines[1].includes('小汐：甜的！我也要吃。'), '助手回复跟着自己那轮')
+assert(privLines[1].includes('小鱼：甜的！我也要吃。'), '助手回复跟着自己那轮')
 assert(!privLines[1].includes('· 群'), '私聊不带群号标签')
 
 const groupLines = memory.recentTurnLines(groupAgent, 5)

@@ -263,7 +263,7 @@ async function main() {
     ok(/⟦已摘要 R\d+⟧/.test(parsed.detail), '详细区标成已摘要')
   }
 
-  console.log('10) A 提示词：工具压成一行（参数/结果各 80 字，失败标 ✗），并带上小汐的思考')
+  console.log('10) A 提示词：工具压成一行（参数/结果各 80 字，失败标 ✗），并带上小鱼的思考')
   {
     const longArgs = '{"path":"E:\\\\very\\\\long\\\\path\\\\' + 'x'.repeat(120) + '"}'
     const longResult = 'y'.repeat(200)
@@ -287,7 +287,7 @@ async function main() {
     const longLine = toolLines.find((l) => l.includes('工具 write'))
     ok(longLine.length <= 200, '参数/结果各截 80 字，整行不膨胀')
     ok(!input.includes('x'.repeat(90)), '超长参数没有整段抄进去')
-    ok(input.includes('小汐的思考') && input.includes('有点慌'), '思考文本进 prompt')
+    ok(input.includes('小鱼的思考') && input.includes('有点慌'), '思考文本进 prompt')
     ok(!input.includes('→' + 'y'.repeat(100)), '超长结果被截断')
   }
 
@@ -303,7 +303,7 @@ async function main() {
       tools: [],
     }
     const input = buildPromptAInput(turn, [], policy)
-    const line = input.split('\n').find((l) => l.startsWith('小汐的思考'))
+    const line = input.split('\n').find((l) => l.startsWith('小鱼的思考'))
     ok(line.includes('开头：主人让我把图发出去'), '保留开头意图')
     ok(line.includes('结尾：总算发完了'), '保留结尾情绪')
     ok(line.length < 900, '整体长度受 maxThinkingChars 约束')
