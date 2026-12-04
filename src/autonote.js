@@ -77,22 +77,23 @@ const SYSTEM_A = [
   '',
   '规则：',
   '1. 是「改写」不是摘抄：先说发生的事（谁做了什么、聊了什么、问了什么），看得出来就带上情绪或结论（开心、吃醋、被逗笑、定下什么、答应什么）。第三人称，像自己在日记里记一句。',
-  '2. 事实 / 决定 / 偏好 / 待办优先记。普通闲聊也要记 —— 压成一句「聊了什么」就行，别一条条复述原话。',
+  '2. 有实质内容的才写：事实 / 决定 / 偏好 / 待办 / 情绪 / 约定优先记；闲聊里真聊出了东西（在聊什么、谁什么反应、气氛怎样）也记，压成一句就行，别一条条复述原话。',
   '3. 「最近详细区」里行尾标 ⟦已摘要 Rxxxx⟧ 的内容已经在滚动摘要里了，只当背景参考：不要重复摘要，也不要输出它们。',
-  '4. 只有这轮完全没有内容时（纯系统提示、空轮次、跟上一轮一模一样）才输出 SKIP。有话说就写。',
-  '5. 只输出摘要或 SKIP：不要解释、不要加引号或前缀、不要分点、不要换行。',
-  '6. 「小汐的思考」是她当时的内心活动，「工具调用摘要」是这轮做过的动作（✗ 表示失败）——用它们判断她当时在想什么、什么心情、这轮到底办成了没有；摘要里写结果和情绪，不要复述思考原文，也不要抄工具参数。',
+  '4. 行尾标 ⟦未摘要⟧ 的行是**之前几轮没记下来的零碎**（多数没什么信息：发个表情包、闲聊两句）。如果你这轮决定写摘要，就顺手把它们也带进这一条（一句「之前还…」就够）—— 免得它们拖到以后才进滚动区、把时间顺序搞乱。确实一点信息都没有时可以略过。',
+  '5. 这轮没有实质内容时输出 SKIP。典型情况：只有表情包 / 图片、纯灌水复读、一两句没信息量的应答（「哈哈」「好」「1」「嗯」）、单纯打个招呼、系统提示或空轮次、跟上一轮重复。**判 SKIP 不会丢东西**：这一轮会在详细区标成「未摘要」留着，等后面真有内容的那轮再一起汇总 —— 所以不用为了「怕漏」硬写。',
+  '6. 只输出摘要或 SKIP：不要解释、不要加引号或前缀、不要分点、不要换行。',
+  '7. 「小汐的思考」是她当时的内心活动，「工具调用摘要」是这轮做过的动作（✗ 表示失败）——用它们判断她当时在想什么、什么心情、这轮到底办成了没有；摘要里写结果和情绪，不要复述思考原文，也不要抄工具参数。',
   '',
   '输出：SKIP 或 一句话（≤60字，含发生了什么 + 情绪/结论）。',
 ].join('\n')
 
 const SYSTEM_B = [
-  '你是「鲸鱼娘」的记忆助理。下面是一个会话在「最近详细区」里的全部行，其中有一行马上要被顶掉、永久消失。请把它还没被摘要过的部分合并成一条滚动摘要。',
+  '你是「鲸鱼娘」的记忆助理。下面是一个会话在「最近详细区」里的全部行，其中几行马上要被顶掉、永久消失。请把这个会话里**所有还没被摘要过的行**合并成一条滚动摘要。',
   '',
   '规则：',
-  '1. 行尾标 [未摘要] 的行：写它们在「发生了什么 + 情绪/结论」，第三人称。可以**很粗**：比如「在群上闲聊了几句」「瞎发表情包」「被夸得尾巴都翘起来了」「商量完明天几点出发」。宁可粗，也不要漏 —— 这些行之后查不到了，只能靠这一句。',
+  '1. 行尾标 [未摘要] 的行：**全部合进同一条摘要**（多行也是一条，它们基本都是些没信息的零碎，合起来一句就够）—— 写它们「发生了什么 + 情绪/结论」，第三人称。可以**很粗**：比如「在群上闲聊了几句」「瞎发表情包」「被夸得尾巴都翘起来了」「商量完明天几点出发」。宁可粗，也不要漏。',
   '2. 行尾标 [已摘要 Rxxxx] 的行：已经进过滚动摘要，只当背景参考，**绝对不要**重新压缩它们，也不要把它们的内容再写一遍。',
-  '3. 一条行都没标 [未摘要] → 只输出 SKIP。',
+  '3. 一条 [未摘要] 都没有 → 只输出 SKIP。',
   '4. 只输出摘要：不要解释、不要加引号或前缀、不要分点、不要换行。',
   '',
   '输出：SKIP 或 一句话（≤60字）。',
@@ -484,26 +485,31 @@ async function runAutonote(ctx, agent, policy, seen) {
 
   // 顶最旧：追加 1 行后，超出 detailLimit 的行数
   const dropCount = detailLines.length >= policy.detailLimit ? detailLines.length - policy.detailLimit + 1 : 0
-  const flush = dropCount > 0
-  const dropPreview = detailLines.slice(0, dropCount).map((l) => markerOf(l).startsWith('summarized:') ? '已' : '未')
-  if (flush && policy.log) log(`详细区 ${detailLines.length} 行 / 上限 ${policy.detailLimit} → 顶掉 ${dropCount} 行（${dropPreview.join('')}）`)
+  const droppedLines = detailLines.slice(0, dropCount)
+  // 2026-12-04 主人要求：只有「被顶掉的那几行里有本会话的未摘要行」才触发；
+  // 一旦触发，本会话所有未摘要行一起合成一条摘要（它们本来也没什么信息）。
+  const flush = droppedLines.some((l) => isUnsummarized(l) && includesTag(l, tag))
+  const dropPreview = droppedLines.map((l) => (markerOf(l).startsWith('summarized:') ? '已' : '未'))
+  if (dropCount > 0 && policy.log) log(`详细区 ${detailLines.length} 行 / 上限 ${policy.detailLimit} → 顶掉 ${dropCount} 行（${dropPreview.join('')}）`)
 
   // rows：详细区里每一行的最终形态（B 可能把某些行的标记改成新的摘要号）
   let rows = detailLines.slice()
 
   // ---- B 路线 -------------------------------------------------------------
   // 主人 2026-11-26 的规则：有行要被顶掉时，把该会话在详细区里的**全部行**发给模型看
-  // （已摘要的行只当背景，提示词明确禁止重压），它只合并标 [未摘要] 的那些；
-  // 合并出的那条摘要会把这些未摘要行**全部**标成同一个摘要号，不只是被顶掉的几行。
+  // （已摘要的行只当背景，提示词明确禁止重压）。
+  // 2026-12-04 主人定的：触发看「被顶掉的那行是不是未摘要」，但合并范围是
+  // **本会话所有未摘要行** —— 它们基本都没什么信息，多行合一条正好；
+  // 只按会话（群）隔离，别的群的行不掺和。
   let flushId = null
   if (flush) {
     const chatRows = rows.filter((l) => includesTag(l, tag))
     const pending = chatRows.filter((l) => isUnsummarized(l))
     if (pending.length > 0) {
-      const bInput = chatRows.map(markedForPrompt).join('\n')
+      const bInput = chatRows.map((l) => markedForPrompt(l)).join('\n')
       // 2026-12-01 主人抓包只看到 B 没看到 A：两次请求都先落一行日志，
       // 以后对抓包时能直接看出来第 2 条（A）到底发没发、发了多大。
-      if (policy.log) log(`B 请求：${policy.provider}/${policy.model}（${chatRows.length} 行，${bInput.length} 字）`)
+      if (policy.log) log(`B 请求：${policy.provider}/${policy.model}（待合并 ${pending.length} 行 / 上下文 ${chatRows.length} 行，${bInput.length} 字）`)
       const text = await summarize(ctx, policy, SYSTEM_B, bInput)
       let summary = text && text.trim() !== 'SKIP' ? text.trim().slice(0, policy.maxSummaryChars) : null
       // 这批未摘要行马上要被顶掉了：llm 失败、或它判 SKIP，就裁剪强制写一条，不许丢。
@@ -517,9 +523,7 @@ async function runAutonote(ctx, agent, policy, seen) {
           detailLimit: policy.detailLimit,
           tag,
         }).id
-        rows = rows.map((l) =>
-          isUnsummarized(l) && includesTag(l, tag) ? `${stripMarker(l)}  ⟦已摘要 ${flushId}⟧` : l,
-        )
+        rows = rows.map((l) => (isUnsummarized(l) && includesTag(l, tag) ? `${stripMarker(l)}  ⟦已摘要 ${flushId}⟧` : l))
         if (policy.log) log(`summary ${flushId} (flush ${pending.length} 行): ${summary}`)
       }
     }
@@ -529,6 +533,7 @@ async function runAutonote(ctx, agent, policy, seen) {
   // B 走完照样可能再走一次 A：本轮这条新行没被 B 标记过，就按 A 再判断一轮，
   // 值得记就再补一条滚动摘要（之前是 A/B 二选一）。
   const ownLines = rows.filter((l) => includesTag(l, tag))
+  const priorUnsummarized = ownLines.filter((l) => isUnsummarized(l)).length
   const aInput = buildPromptAInput(turn, ownLines, policy)
   if (policy.log) {
     log(
@@ -553,7 +558,20 @@ async function runAutonote(ctx, agent, policy, seen) {
       tag,
     })
     summaryId = r.id
-    if (policy.log) log(`summary ${summaryId} (per-turn): ${summaryText}`)
+    // 主人 2026-12-04：A 判定要写摘要时，把本会话之前那些未摘要的零碎也一并标成这条 ——
+    // 提示词规则 4 已经让模型把它们带进去了，这里只是把标记对齐；不然它们会一直挂着、
+    // 等到以后某轮 B 才被吞，滚动区里就会「新内容先进、旧内容后进」，时间顺序全乱。
+    // 只认「模型自己写的摘要」：兜底那条是本轮原文裁剪，没包含旧行，不能把它们标掉。
+    if (textA !== null && priorUnsummarized > 0) {
+      rows = rows.map((l) => (isUnsummarized(l) && includesTag(l, tag) ? `${stripMarker(l)}  ⟦已摘要 ${summaryId}⟧` : l))
+    }
+    if (policy.log) log(`summary ${summaryId} (per-turn${priorUnsummarized > 0 ? `，并入 ${priorUnsummarized} 行旧未摘要` : ''}): ${summaryText}`)
+  } else if (policy.log) {
+    log(
+      textA === null
+        ? 'A 空回、兜底也没料 → 详细区标未摘要'
+        : 'A 判 SKIP：本轮无实质内容 → 详细区标未摘要（等后面有内容的轮次一起汇总）',
+    )
   }
 
   // 写详细区：顶掉最旧 + 追加当前这轮（A 判过就标已摘要，否则未摘要）。
