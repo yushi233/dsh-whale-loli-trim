@@ -438,7 +438,11 @@ function checkpointText(plan, policy) {
     }
   }
   lines.push('')
-  lines.push('需要旧内容时不要假装记得；可以说“那段被裁掉了”，或者让本人重新讲一遍。')
+  lines.push('需要旧内容时自己去翻，别拿“那段被裁掉了”当借口、也不要让本人重讲：'
+    + '先翻记忆本（固定记忆 / 滚动摘要 / archive\\v3 按日期归档），'
+    + '再用 search_context 搜压缩摘要、decompress 还原原始对话，'
+    + '还不够就解压会话原文 sessions\\<工作目录>\\<会话>\\session.v4.jsonl.zstd 全文 grep。'
+    + '翻到了就说清是从哪儿翻的；确实哪儿都没有，再说自己记不清。')
   const text = lines.join('\n')
   return text.length > policy.maxCheckpointChars
     ? `${text.slice(0, policy.maxCheckpointChars)}\n…（截断）`
