@@ -130,7 +130,7 @@ plugin_manager set_bundle  target=dsh-whale-trim  enabled=true
 DSH 里「写记忆」如果交给模型自己调工具，模型每步都想调。这里改成**每轮 idle 由代码自动跑一次**，模型只负责把「当前这轮」压成一句话：
 
 - 触发：每次 `agent/status === 'idle'`，fire-and-forget；同一会话同一轮去重，并发加锁。
-- 输入 = 本轮轨迹 + 本群详细区（带标记）。本轮轨迹 = 主人原话 + 小汐最终回复 + **小汐的思考**（`reasoning` 块，超长留头一半 + 尾一半，默认 800 字）+ **工具调用摘要**（每次一行 `工具 name：参数80字 → 结果80字`，失败标 `✗`；超过 30 次只列最后 30 次并注明总数）。工具与思考都只以摘要形态进提示词，不会整段喂给模型。
+- 输入 = 本轮轨迹 + 本群详细区（带标记）。本轮轨迹 = 主人原话 + 小鱼最终回复 + **小鱼的思考**（`reasoning` 块，超长留头一半 + 尾一半，默认 800 字）+ **工具调用摘要**（每次一行 `工具 name：参数80字 → 结果80字`，失败标 `✗`；超过 30 次只列最后 30 次并注明总数）。工具与思考都只以摘要形态进提示词，不会整段喂给模型。
 - 工具结果按 `message.toolCallId` 配对：一步并发调多个工具时结果不会串位；`message.isError` 或文本里的 `[exit code: ≥1]` 都会被标成失败。
 - 两种提示词：
   - **A（每轮）**：判断当前这轮有没有值得记的信息；有 → ≤60 字摘要写滚动区，没有 → `SKIP`；
@@ -248,6 +248,35 @@ node test/review.mjs          # 冷场回顾
 - 被删掉的原文仍然在 session 日志里，只是不再进入模型上下文；`deriveMessages()` 看不到它们。
 - 跟官方 `compaction-basic` 共存时，两边都往 `session` 里写 replace；因为各自独立按当前表面算范围，正常不会打架，但同一 agent 同时开两个裁剪器没有意义。
 - checkpoint 是 `user/message`，所以它会占一条用户消息的位置（官方压缩也一样）。
+- 与 `billion-context` 同时用时，本插件的整体 replace 会让 bili 手里的折叠快照失配，长期会话可能报 `messages.2 ... tool_use ids were found without tool_result`；见下面「排障」。
+
+## 排障：和 billion-context 一起用时「本轮运行失败」
+
+`billion-context`（简称 bili）通过 `DEEPSEEK_BASE_URL` 接管 dsh 的 LLM 请求，并在代理层做折叠压缩。当它和本插件的裁剪同时作用于一个会话时，可能报：
+
+```
+本轮运行失败 messages.2: `tool_use` ids were found without `tool_result` blocks immediately after: call_...
+```
+
+原因：本插件的裁剪是**宿主级 surface replace**（每次把中间一大段整体换成一个 checkpoint），而 bili 手里还握着裁剪前的折叠快照；裁剪之后它的轮次对不上，会反复 `fold-reconcile` 失败，最终在转发时剥掉一条 `tool_result`，上游直接 400。重启 dsh 也不能自愈，因为坏掉的表面已经写进 session 文件。
+
+### 救法：把该会话从 bili 的折叠存储里摘出去
+
+`scripts/fix-bili-session.mjs` 专门做这件事：
+
+```bash
+# 先列出 bili 里的 dsh 会话（id / 标题 / 最近活动），认准出问题的那条
+node scripts/fix-bili-session.mjs
+
+# 再把那条会话归档出 bili 的存储；bili 下一次请求会从 dsh 的原始记录重建
+node scripts/fix-bili-session.mjs onebot-private-2205265514-mwyszhel
+```
+
+- 会话 id 就是 `%DSH_HOME%\sessions\--<工作目录>--\` 下的目录名，比如 `onebot-private-2205265514-mwyszhel`。
+- 脚本默认到 `<DSH_HOME>/profiles/web/node_modules/billion-context` 找 bili；装在别处就用 `BILI_DIST` 指向它的 `dist/index.js`。数据目录不是默认的 `~/.local/share/billion-context/sessions` 时，用 `BILI_DATA` 指向它。
+- 脚本内部调用 `bili sessions archive <id>`：只摘掉 bili 自己的折叠行，**dsh 的 session 日志不受影响**，历史不会丢。
+- 归档后如果 dsh 还报同一条错，重启一次 dsh（bili 内存里还留着旧的 fold id）。
+- 这是「保留本插件 + 出事再救」方案的配套动作。想让它根本不复现，就去掉预设里的 `whale-trim` 行，把压缩整个交给 bili。
 
 ## 致谢与许可
 
