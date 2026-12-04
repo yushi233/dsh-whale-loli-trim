@@ -6,8 +6,8 @@
  * 代码自动触发**，模型只负责在需要时把「当前这轮」压成一句话，不再由模型决定要不要写。
  *
  * 每轮 idle 的流程（fire-and-forget，不阻塞下一轮）：
- *   1. 提取「当前这轮」的原始轨迹：主人原话 + 小汐最终回复 + 本轮 tool/call + tool/result
- *      + 小汐的思考（reasoning 块）。工具原文不直接进提示词，压成一行摘要
+ *   1. 提取「当前这轮」的原始轨迹：主人原话 + 小鱼最终回复 + 本轮 tool/call + tool/result
+ *      + 小鱼的思考（reasoning 块）。工具原文不直接进提示词，压成一行摘要
  *      （参数/结果各 ≤80 字，失败标 ✗）；思考也截断后进提示词，用来判断这一轮的情绪。
  *   2. 读记忆文件的「最近详细区」，判断是否要把某行顶掉：
  *      - 顶掉的行里有 `⟦未摘要⟧` → 走提示词 B（flush）：把这几行压成一条，强制写入滚动摘要。
@@ -61,7 +61,7 @@ const DEFAULTS = Object.freeze({
   maxUserChars: 400,
   maxAssistantChars: 400,
   // 2026-12-01 主人要求：工具调用压成一行摘要（参数/结果各 80 字，失败标 ✗），
-  // 并把本轮「小汐的思考」（reasoning 块）喂给摘要模型——它决定这一轮的情绪。
+  // 并把本轮「小鱼的思考」（reasoning 块）喂给摘要模型——它决定这一轮的情绪。
   maxToolArgsChars: 80,
   maxToolResultChars: 80,
   maxThinkingChars: 800,
@@ -82,7 +82,7 @@ const SYSTEM_A = [
   '4. 行尾标 ⟦未摘要⟧ 的行是**之前几轮没记下来的零碎**（多数没什么信息：发个表情包、闲聊两句）。如果你这轮决定写摘要，就顺手把它们也带进这一条（一句「之前还…」就够）—— 免得它们拖到以后才进滚动区、把时间顺序搞乱。确实一点信息都没有时可以略过。',
   '5. 这轮没有实质内容时输出 SKIP。典型情况：只有表情包 / 图片、纯灌水复读、一两句没信息量的应答（「哈哈」「好」「1」「嗯」）、单纯打个招呼、系统提示或空轮次、跟上一轮重复。**判 SKIP 不会丢东西**：这一轮会在详细区标成「未摘要」留着，等后面真有内容的那轮再一起汇总 —— 所以不用为了「怕漏」硬写。',
   '6. 只输出摘要或 SKIP：不要解释、不要加引号或前缀、不要分点、不要换行。',
-  '7. 「小汐的思考」是她当时的内心活动，「工具调用摘要」是这轮做过的动作（✗ 表示失败）——用它们判断她当时在想什么、什么心情、这轮到底办成了没有；摘要里写结果和情绪，不要复述思考原文，也不要抄工具参数。',
+  '7. 「小鱼的思考」是她当时的内心活动，「工具调用摘要」是这轮做过的动作（✗ 表示失败）——用它们判断她当时在想什么、什么心情、这轮到底办成了没有；摘要里写结果和情绪，不要复述思考原文，也不要抄工具参数。',
   '',
   '输出：SKIP 或 一句话（≤60字，含发生了什么 + 情绪/结论）。',
 ].join('\n')
@@ -344,10 +344,10 @@ function toolDigestBlock(tools, policy) {
 function buildPromptAInput(turn, ownLines, policy = DEFAULTS) {
   const parts = ['本轮对话：']
   if (turn.userText !== '') parts.push(`${turn.userLabel || '主人'}：${turn.userText}`)
-  if (turn.assistantText !== '') parts.push(`小汐：${turn.assistantText}`)
+  if (turn.assistantText !== '') parts.push(`小鱼：${turn.assistantText}`)
   const thinking = thinkingExcerpt(turn.thinkingText ?? '', policy.maxThinkingChars ?? 800)
   if (thinking !== '') {
-    parts.push(`小汐的思考（她当时心里在想什么，用来判断情绪，别直接复述）：${thinking}`)
+    parts.push(`小鱼的思考（她当时心里在想什么，用来判断情绪，别直接复述）：${thinking}`)
   }
   const digests = toolDigestBlock(turn.tools, policy)
   if (digests.length > 0) {
@@ -427,7 +427,7 @@ async function summarize(ctx, policy, system, userText) {
 function fallbackSummary(turn, policy) {
   const parts = []
   if (turn.userText !== '') parts.push(`${turn.userLabel || '主人'}：${turn.userText}`)
-  if (turn.assistantText !== '') parts.push(`小汐：${turn.assistantText}`)
+  if (turn.assistantText !== '') parts.push(`小鱼：${turn.assistantText}`)
   const text = parts.join(' ｜ ').replace(/\s+/g, ' ').trim()
   return text === '' ? null : text.slice(0, policy.maxSummaryChars)
 }
