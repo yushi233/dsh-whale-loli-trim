@@ -461,32 +461,56 @@ export function mergeArchiveIndex(_lines, file = DEFAULT_MEMORY_FILE) {
 }
 
 /**
- * 把溢出的滚动条目写进 archive/<stem>/YYYY-MM-DD.md。
+ * 把条目追加进 archive/<stem>/YYYY-MM-DD.md，**按 R 编号去重**。
  *
- * 只负责写文件，返回 null —— 索引区不再记「哪天哪个文件几条」（见 mergeArchiveIndex）。
+ * 2026-12-08 主人改的规则：摘要一生成就落 archive（写它自己那天），
+ * 滚动区只当「最近 N 条」的缓存 —— 满了直接丢最旧，不再靠「顶出那一刻」才补写。
+ * 所以这里要伺候两种来源：
+ *   ① 刚生成的那条 —— 正常情况下文件里一定没有它，去重只当保险；
+ *   ② 被顶出滚动区的那批 —— 改规则之前它们只活在滚动区里，
+ *      顶掉瞬间靠这里的去重补录一次，既不重复也不丢。
+ *
+ * 按条目自己那一行的时间分组落盘（2026-11-30 主人指出的 bug）：
+ * 以前用「写入这一刻」的日期当文件名，跨零点时会整批塞进新一天，
+ * 2026-11-27.md 里躺着一堆 [2026-11-26 21:53] 的条目就是这么来的。
+ *
+ * 索引区不再记「哪天哪个文件几条」（见 mergeArchiveIndex）。
+ *
+ * @returns 实际写入的文件条数（全部去重命中就是 0）
  */
-function archiveOverflow(file, overflow, date) {
-  if (overflow.length === 0) return null;
+export function archiveAppend(file, entries) {
+  const list = (entries ?? [])
+    .map((r) => String((typeof r === 'string' ? r : r?.text) ?? ''))
+    .filter((t) => t.trim() !== '');
+  if (list.length === 0) return 0;
   const dir = archiveDir(file);
   mkdirSync(dir, { recursive: true });
-  // 按条目自己那一行的时间分组落盘（2026-11-30 主人指出的 bug）：
-  // 以前用「写入这一刻」的日期当文件名，跨零点时会整批塞进新一天，
-  // 2026-11-27.md 里躺着一堆 [2026-11-26 21:53] 的条目就是这么来的。
-  const fallbackDay = localDay(date ?? new Date());
+  const fallbackDay = localDay();
   const groups = new Map();
-  for (const r of overflow) {
-    const text = typeof r === 'string' ? r : r.text;
-    const m = /^\s*-\s*R\d+\s+\[(\d{4}-\d{2}-\d{2})/.exec(String(text ?? ''));
-    const day = m ? m[1] : fallbackDay;
+  for (const text of list) {
+    const m = /^\s*-\s*(R\d+)\s+\[(\d{4}-\d{2}-\d{2})/.exec(text);
+    const day = m ? m[2] : fallbackDay;
     if (!groups.has(day)) groups.set(day, []);
-    groups.get(day).push(text);
+    groups.get(day).push({ id: m ? m[1] : '', text });
   }
-  for (const [day, lines] of [...groups.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
+  let written = 0;
+  for (const [day, rows] of [...groups.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     const dest = join(dir, `${day}.md`);
-    const header = existsSync(dest) ? '' : `# ${memoryStem(file)} 归档 · ${day}\n\n`;
-    appendFileSync(dest, `${header}${lines.join('\n')}\n`, 'utf8');
+    let existing = '';
+    try {
+      existing = readFileSync(dest, 'utf8');
+    } catch {
+      existing = '';
+    }
+    const have = new Set();
+    for (const hit of existing.matchAll(/\bR\d+\b/g)) have.add(hit[0]);
+    const fresh = rows.filter((r) => r.id === '' || !have.has(r.id));
+    if (fresh.length === 0) continue;
+    const head = existing === '' ? `# ${memoryStem(file)} 归档 · ${day}\n\n` : existing.endsWith('\n') ? '' : '\n';
+    appendFileSync(dest, `${head}${fresh.map((r) => r.text).join('\n')}\n`, 'utf8');
+    written += fresh.length;
   }
-  return null;
+  return written;
 }
 
 /**
@@ -751,8 +775,12 @@ export function appendRolling(file = DEFAULT_MEMORY_FILE, summary, options = {})
   const overflow = nextRoll.length > turnLimit ? nextRoll.slice(0, nextRoll.length - turnLimit) : [];
   const keptRoll = nextRoll.slice(-turnLimit);
 
-  const indexLine = archiveOverflow(file, overflow, options.date);
-  const nextArchive = mergeArchiveIndex(indexLine ? [...archive, indexLine] : archive, file);
+  // 2026-12-08 主人定的规则：这条摘要当场落到它自己那天的 archive 文件里；
+  // 滚动区只是最近 turnLimit 条的缓存，满了直接丢最旧（丢之前顺手去重补录一次，
+  // 兜住改规则之前只活在滚动区里的老条目）。索引区不再写，见 mergeArchiveIndex。
+  archiveAppend(file, [{ id, text: line }]);
+  if (overflow.length > 0) archiveAppend(file, overflow);
+  const nextArchive = mergeArchiveIndex(archive, file);
 
   writeFileSync(
     p,
@@ -790,8 +818,8 @@ export function pruneMemoryFile(file = DEFAULT_MEMORY_FILE, turnLimit = DEFAULT_
     .filter((l) => l.trim() !== '')
     .slice(-detailLimit);
 
-  const indexLine = options.archive === false ? null : archiveOverflow(file, overflow, options.date);
-  const nextArchive = mergeArchiveIndex(indexLine ? [...archive, indexLine] : archive, file);
+  if (options.archive !== false && overflow.length > 0) archiveAppend(file, overflow);
+  const nextArchive = mergeArchiveIndex(archive, file);
 
   writeFileSync(
     p,
