@@ -21,8 +21,8 @@ process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'whale-trim-test-'))
 const { apply } = await import('../src/trim.js')
 
 const policy = process.argv[2]
-  ? { headTurns: 2, tailTurns: 78, trimBatch: 3, ...JSON.parse(process.argv[2]) }
-  : { headTurns: 2, tailTurns: 78, trimBatch: 3 }
+  ? { headTurns: 2, tailTurns: 18, trimBatch: 3, ...JSON.parse(process.argv[2]) }
+  : { headTurns: 2, tailTurns: 18, trimBatch: 3 }
 const turns = Number(process.argv[3] || 120)
 const head = policy.headTurns
 const tail = policy.tailTurns

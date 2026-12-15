@@ -17,7 +17,7 @@
       config:
         id: 鲸鱼娘长聊Agent预设
         name: 鲸鱼娘长聊Agent预设
-        description: 鲸鱼娘涩涩版（v3）人设 + 本地历史裁剪（长聊模式）：自带 v3 人设与记忆模块（移植自 dsh-whale-loli，记忆文件 whale-loli-v3-naughty.md / 变量 whale_memory_v3）。轮次上限由策略文件决定（出厂默认保留最早 2 轮 + 最近 78 轮，即最多 80 轮），中间的轮次由本地代码折叠成一条 checkpoint，不经过模型总结。当前策略在 %DSH_HOME%\whale-trim.json，改完下一轮生效。
+        description: 鲸鱼娘涩涩版（v3）人设 + 本地历史裁剪（长聊模式）：自带 v3 人设与记忆模块（移植自 dsh-whale-loli，记忆文件 whale-loli-v3-naughty.md / 变量 whale_memory_v3）。轮次上限由策略文件决定（出厂默认保留最早 2 轮 + 最近 18 轮，即最多 20 轮），中间的轮次由本地代码折叠成一条 checkpoint，不经过模型总结。当前策略在 %DSH_HOME%\whale-trim.json，改完下一轮生效。
         order: 9
         plugins:
           # 人设：涩涩版
