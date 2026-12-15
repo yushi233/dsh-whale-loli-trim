@@ -40,18 +40,18 @@ compaction/end      事务结束
 {
   "enabled": true,
   "headTurns": 2,
-  "tailTurns": 18,
+  "tailTurns": 78,
   "trimBatch": 3
 }
 ```
 
-这组默认值 = 上下文里最多留 20 轮（最早 2 轮 + 最近 18 轮），中间攒够 3 轮就折叠一次。想留得更少就把 `tailTurns` 调小，比如 30 轮上限用 `headTurns: 2, tailTurns: 28`。
+这组默认值 = 上下文里最多留 80 轮（最早 2 轮 + 最近 78 轮），中间攒够 3 轮就折叠一次。想留得更少就把 `tailTurns` 调小，比如 30 轮上限用 `headTurns: 2, tailTurns: 28`。
 
 | 字段 | 默认 | 含义 |
 | --- | --- | --- |
 | `enabled` | `true` | 关掉就完全不裁 |
 | `headTurns` | `2` | 保留最早几轮（system prompt 之外的开场上下文） |
-| `tailTurns` | `18` | 保留最近几轮（和 `headTurns` 一起决定上限：2 + 18 = 20） |
+| `tailTurns` | `78` | 保留最近几轮（和 `headTurns` 一起决定上限：2 + 78 = 80） |
 | `trimBatch` | `3` | 中间积攒到这么多轮才裁一次，避免每一轮都留一个压缩标记 |
 | `outline` | `true` | checkpoint 里列出被删轮次的提问摘录 |
 | `outlinePerTurnChars` | `80` | 每条摘录的字符上限 |
@@ -69,7 +69,7 @@ compaction/end      事务结束
   name: dsh-whale-trim
   config:
     headTurns: 2
-    tailTurns: 18
+    tailTurns: 78
     trimBatch: 3
 ```
 
@@ -230,7 +230,7 @@ node scripts/build-patch.mjs whatever preset-鲸鱼娘活人版Agent预设   # �
 ## 测试
 
 ```
-node test/smoke.mjs                                        # 默认策略 h2/t18/b3，120 轮
+node test/smoke.mjs                                        # 默认策略 h2/t78/b3，120 轮
 node test/smoke.mjs '{"headTurns":2,"tailTurns":10,"trimBatch":3}'      # 换策略
 node test/smoke.mjs '{"headTurns":2,"tailTurns":10,"trimBatch":3}' 15   # 顺带换轮数
 
