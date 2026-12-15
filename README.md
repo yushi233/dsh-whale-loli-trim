@@ -53,6 +53,7 @@ compaction/end      事务结束
 | `headTurns` | `2` | 保留最早几轮（system prompt 之外的开场上下文） |
 | `tailTurns` | `18` | 保留最近几轮（和 `headTurns` 一起决定上限：2 + 18 = 20） |
 | `trimBatch` | `3` | 中间积攒到这么多轮才裁一次，避免每一轮都留一个压缩标记 |
+| `trimBatchSteps` | `12` | 步数模式（`tailSteps > 0`）下，中间攒够这么多步才裁一次（0 = 回落到 `trimBatch`） |
 | `outline` | `true` | checkpoint 里列出被删轮次的提问摘录 |
 | `outlinePerTurnChars` | `80` | 每条摘录的字符上限 |
 | `outlineMaxChars` | `4000` | 摘录总字符上限 |
@@ -76,6 +77,12 @@ compaction/end      事务结束
 **优先级**：默认值 < 插件行 config < 策略文件。只要 `%DSH_HOME%\whale-trim.json` 存在，它就是最终生效的那份。
 
 文件改了但 JSON 写坏时，插件会沿用上一份能用的策略，不会打断对话。
+
+## 手动裁剪：`/trim`
+
+在 Web 对话输入框里发 `/trim`，立刻按当前策略裁一次 —— 不看 `trimBatch` / `trimBatchSteps` 的“攒够一批”闸门，只要有可裁的就裁。返回一句话：裁掉几轮 / 几步 / 多少 token，现在还剩多少。
+
+没得裁（已经在窗口内）时会回「没有可裁的」。
 
 ## 安装
 

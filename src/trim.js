@@ -65,7 +65,7 @@ export const DEFAULTS = Object.freeze({
   /** 中间积攒到这么多轮才裁一次（轮数模式用；避免每一轮都产生一条压缩标记）。 */
   trimBatch: 3,
   /** 中间积攒到这么多步才裁一次（步数模式用；0 = 回落到 trimBatch）。 */
-  trimBatchSteps: 0,
+  trimBatchSteps: 12,
   /** checkpoint 文本里列出被删轮次的提问摘录。 */
   outline: true,
   outlinePerTurnChars: 80,
@@ -92,6 +92,17 @@ export function apply(ctx, config) {
     return next()
   })
 
+  // 手动裁剪命令（/trim）：不走 trimBatch 闸门，立刻按当前策略裁一次。
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['commands'], (commandCtx) => {
+      commandCtx.commands.register({
+        name: 'trim',
+        description: '手动立即裁剪一次会话历史（长聊版 whale-trim）',
+        handler: ({ agent }) => manualTrim(commandCtx, agent, base),
+      })
+    })
+  }
+
   note(base, `whale-trim mounted v${ownVersion()}`)
 }
 
@@ -106,6 +117,37 @@ function ownVersion() {
 }
 
 /* ------------------------------------------------------------------ 主流程 */
+
+/**
+ * 手动裁剪入口（/trim 命令）：无视 trimBatch / trimBatchSteps 闸门，立刻裁一次。
+ * 返回 CommandResult 形状：{ kind: 'success' | 'error', text }。
+ */
+export function manualTrim(ctx, agent, base) {
+  const session = agent?.session
+  if (!session || typeof session.append !== 'function') {
+    return { kind: 'error', text: '当前会话没有可裁剪的历史。' }
+  }
+  const policy = loadPolicy(base)
+  if (!policy.enabled) return { kind: 'error', text: 'whale-trim 在策略里是关的（enabled: false）。' }
+  if (policy.dryRun) return { kind: 'success', text: 'dryRun 开着：只记计划，没动会话。' }
+  // 把闸门压到 1：只要窗口外还有 ≥1 步/轮就裁。
+  const plan = planTrim(session, { ...policy, trimBatch: 1, trimBatchSteps: 1 })
+  if (plan === null) return { kind: 'success', text: '没有可裁的：当前已经在窗口内。' }
+  try {
+    const result = commitTrim(ctx, session, plan, policy)
+    note(policy, `manual trim ${result.omittedTurns} turns / ${result.omittedSteps} steps:`
+      + ` shadowed ${plan.shadowedSeqs.length} surface nodes (seq ${plan.startSeq}..${plan.endSeq}),`
+      + ` kept ${result.keptTurns} turns / ${result.keptSteps} steps,`
+      + ` ~${result.shadowedTokenCount} tokens -> ${result.checkpointChars} char checkpoint`)
+    return {
+      kind: 'success',
+      text: `已裁剪：${result.omittedTurns} 轮 / ${result.omittedSteps} 步（~${result.shadowedTokenCount} tokens），`
+        + `现在剩 ${result.keptTurns} 轮 / ${result.keptSteps} 步。`,
+    }
+  } catch (error) {
+    return { kind: 'error', text: `trim 失败：${messageOf(error)}` }
+  }
+}
 
 function trimStep(ctx, agent, base) {
   const session = agent?.session
